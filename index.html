@@ -1,0 +1,2195 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Rakugaki</title>
+	<meta name="description" content="Rakugaki – Bilder per Drag & Drop laden, zuschneiden, mit Pfeilen, Formen, Text und Blur annotieren und als PNG/JPG/WebP exportieren. 100% im Browser.">
+
+	<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✏️</text></svg>">
+
+	<style>
+		@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;600;700&display=swap');
+
+		:root {
+			--bg: #1a1d23;
+			--surface: #22262e;
+			--surface-2: #2a2f39;
+			--border: #333844;
+			--accent: #d4a55a;
+			--accent-dim: rgba( 212, 165, 90, 0.15 );
+			--green: #6abf69;
+			--red: #e06c6c;
+			--text: #e8eaf0;
+			--text-dim: #8a909e;
+			--radius: 10px;
+		}
+
+		*, *::before, *::after {
+			box-sizing: border-box;
+			margin: 0;
+			padding: 0;
+		}
+
+		body {
+			background: var( --bg );
+			color: var( --text );
+			font-family: 'DM Sans', system-ui, sans-serif;
+			min-height: 100vh;
+			line-height: 1.5;
+			padding: 32px 16px 64px;
+			position: relative;
+		}
+
+		/* Background grid pattern */
+
+		body::before {
+			content: '';
+			position: fixed;
+			inset: 0;
+			z-index: -1;
+			background-image:
+				linear-gradient( to right, rgba( 255, 255, 255, 0.04 ) 1px, transparent 1px ),
+				linear-gradient( to bottom, rgba( 255, 255, 255, 0.04 ) 1px, transparent 1px );
+			background-size: 24px 24px;
+			mask-image: radial-gradient( ellipse at center, transparent, var( --bg ) );
+			-webkit-mask-image: radial-gradient( ellipse at center, transparent, var( --bg ) );
+		}
+
+		.wrap {
+			max-width: 1100px;
+			margin: 0 auto;
+		}
+
+		/* Header */
+
+		.app-head {
+			display: flex;
+			align-items: flex-start;
+			justify-content: space-between;
+			gap: 16px;
+			margin-bottom: 20px;
+		}
+
+		h1 {
+			font-family: 'DM Serif Display', Georgia, serif;
+			font-size: 2rem;
+			font-weight: 400;
+			color: var( --accent );
+			line-height: 1.1;
+		}
+
+		.tagline {
+			color: var( --text-dim );
+			font-size: 0.9rem;
+			margin-top: 2px;
+		}
+
+		/* Language switch */
+
+		.lang {
+			display: flex;
+			gap: 4px;
+			flex-shrink: 0;
+		}
+
+		.lang button {
+			background: var( --surface-2 );
+			border: 1px solid var( --border );
+			color: var( --text-dim );
+			border-radius: 6px;
+			font-family: inherit;
+			font-size: 0.75rem;
+			font-weight: 700;
+			padding: 6px 10px;
+			cursor: pointer;
+			transition: all 0.15s;
+		}
+
+		.lang button.is-active {
+			background: var( --accent );
+			color: #1a1d23;
+			border-color: var( --accent );
+		}
+
+		/* Base buttons */
+
+		button {
+			background: var( --accent );
+			color: #1a1d23;
+			border: none;
+			border-radius: 6px;
+			font-family: inherit;
+			font-size: 0.85rem;
+			font-weight: 600;
+			padding: 9px 18px;
+			cursor: pointer;
+			transition: opacity 0.15s;
+		}
+
+		button:hover { opacity: 0.85; }
+
+		button.secondary {
+			background: var( --surface-2 );
+			color: var( --text-dim );
+			border: 1px solid var( --border );
+		}
+
+		button.secondary:hover {
+			opacity: 1;
+			color: var( --text );
+			border-color: var( --accent );
+		}
+
+		button:disabled {
+			opacity: 0.4;
+			cursor: not-allowed;
+		}
+
+		input[type="text"],
+		input[type="number"] {
+			background: var( --surface-2 );
+			border: 1px solid var( --border );
+			border-radius: 6px;
+			color: var( --text );
+			font-family: inherit;
+			font-size: 0.9rem;
+			padding: 8px 10px;
+			outline: none;
+		}
+
+		input[type="text"]:focus,
+		input[type="number"]:focus { border-color: var( --accent ); }
+
+		/* Visible focus for keyboard users */
+
+		input:focus-visible,
+		button:focus-visible,
+		.chip:focus-visible,
+		.tool-btn:focus-visible {
+			outline: 2px solid var( --accent );
+			outline-offset: 2px;
+		}
+
+		.sr-only {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			padding: 0;
+			margin: -1px;
+			overflow: hidden;
+			clip: rect( 0, 0, 0, 0 );
+			white-space: nowrap;
+			border: 0;
+		}
+
+		/* Toolbar */
+
+		.toolbar {
+			background: var( --surface );
+			border: 1px solid var( --border );
+			border-radius: var( --radius );
+			padding: 10px 12px;
+			margin-bottom: 14px;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 14px;
+		}
+
+		.tool-group {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+		}
+
+		.tool-sep {
+			width: 1px;
+			align-self: stretch;
+			background: var( --border );
+			margin: 2px 2px;
+		}
+
+		.tool-btn {
+			background: var( --surface-2 );
+			border: 1px solid var( --border );
+			color: var( --text-dim );
+			border-radius: 6px;
+			width: 38px;
+			height: 38px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			cursor: pointer;
+			padding: 0;
+			transition: all 0.15s;
+		}
+
+		.tool-btn:hover {
+			color: var( --text );
+			border-color: var( --accent );
+		}
+
+		.tool-btn.is-active {
+			background: var( --accent-dim );
+			border-color: var( --accent );
+			color: var( --accent );
+		}
+
+		.tool-btn svg {
+			width: 19px;
+			height: 19px;
+			stroke: currentColor;
+			fill: none;
+			stroke-width: 2;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+			pointer-events: none;
+		}
+
+		.tool-btn.danger:hover {
+			color: var( --red );
+			border-color: var( --red );
+		}
+
+		/* Property controls */
+
+		.prop {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			font-size: 0.78rem;
+			color: var( --text-dim );
+		}
+
+		.prop label { white-space: nowrap; }
+
+		input[type="color"] {
+			width: 30px;
+			height: 30px;
+			border: 1px solid var( --border );
+			border-radius: 6px;
+			background: var( --surface-2 );
+			padding: 2px;
+			cursor: pointer;
+		}
+
+		input[type="range"] {
+			width: 90px;
+			accent-color: var( --accent );
+			cursor: pointer;
+		}
+
+		.prop input[type="number"] {
+			width: 58px;
+			padding: 6px 8px;
+			font-size: 0.82rem;
+		}
+
+		.prop .val {
+			font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+			color: var( --text );
+			min-width: 30px;
+			font-size: 0.78rem;
+		}
+
+		.check {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			cursor: pointer;
+			user-select: none;
+		}
+
+		.check input { accent-color: var( --accent ); cursor: pointer; }
+
+		.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+		.chip {
+			background: var( --surface-2 );
+			border: 1px solid var( --border );
+			color: var( --text-dim );
+			font-family: inherit;
+			font-size: 0.78rem;
+			font-weight: 600;
+			padding: 7px 12px;
+			border-radius: 6px;
+			cursor: pointer;
+			transition: all 0.15s;
+		}
+
+		.chip:hover {
+			color: var( --text );
+			border-color: var( --accent );
+		}
+
+		.chip.is-active {
+			background: var( --accent );
+			color: #1a1d23;
+			border-color: var( --accent );
+		}
+
+		.spacer { flex: 1 1 auto; }
+
+		/* Stage */
+
+		.stage-wrap {
+			position: relative;
+			background:
+				repeating-conic-gradient( #2a2f39 0% 25%, #22262e 0% 50% ) 0 / 22px 22px;
+			border: 1px solid var( --border );
+			border-radius: var( --radius );
+			min-height: 420px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			overflow: auto;
+			padding: 14px;
+		}
+
+		#stage {
+			box-shadow: 0 8px 32px rgba( 0, 0, 0, 0.4 );
+		}
+
+		.stage-wrap.is-empty #stage { display: none; }
+
+		/* Drop zone overlay */
+
+		.drop-zone {
+			position: absolute;
+			inset: 14px;
+			border: 2px dashed var( --border );
+			border-radius: var( --radius );
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 10px;
+			text-align: center;
+			cursor: pointer;
+			transition: all 0.15s;
+			background: rgba( 34, 38, 46, 0.4 );
+		}
+
+		.stage-wrap:not( .is-empty ) .drop-zone { display: none; }
+
+		.drop-zone.drag-over {
+			border-color: var( --accent );
+			background: var( --accent-dim );
+		}
+
+		.drop-zone__icon {
+			color: var( --accent );
+			width: 46px;
+			height: 46px;
+		}
+
+		.drop-zone__title {
+			font-size: 1.1rem;
+			font-weight: 700;
+			color: var( --text );
+		}
+
+		.drop-zone__hint {
+			font-size: 0.85rem;
+			color: var( --text-dim );
+			max-width: 340px;
+		}
+
+		.drop-zone kbd {
+			font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+			background: var( --surface-2 );
+			border: 1px solid var( --border );
+			border-radius: 4px;
+			padding: 1px 6px;
+			font-size: 0.75rem;
+			color: var( --text );
+		}
+
+		/* Crop bar */
+
+		.crop-bar {
+			display: none;
+			align-items: center;
+			gap: 10px;
+			flex-wrap: wrap;
+			background: var( --surface );
+			border: 1px solid var( --accent );
+			border-radius: var( --radius );
+			padding: 10px 12px;
+			margin-bottom: 14px;
+		}
+
+		.crop-bar.is-visible { display: flex; }
+
+		.crop-bar__label {
+			font-weight: 700;
+			color: var( --accent );
+			font-size: 0.85rem;
+		}
+
+		/* Text edit overlay */
+
+		.text-edit {
+			position: absolute;
+			display: none;
+			margin: 0;
+			padding: 3px 6px;
+			border: 2px solid var( --accent );
+			border-radius: 4px;
+			background: rgba( 26, 29, 35, 0.96 );
+			color: var( --text );
+			caret-color: var( --accent );
+			font-family: 'DM Sans', system-ui, sans-serif;
+			outline: none;
+			resize: none;
+			overflow: hidden;
+			line-height: 1.2;
+			z-index: 20;
+			white-space: pre;
+			box-shadow: 0 4px 18px rgba( 0, 0, 0, 0.5 );
+		}
+
+		/* FAQ accordion */
+
+		.faq {
+			background: var( --surface );
+			border: 1px solid var( --border );
+			border-radius: var( --radius );
+			padding: 0;
+			margin-top: 20px;
+			overflow: hidden;
+		}
+
+		.faq summary {
+			list-style: none;
+			cursor: pointer;
+			padding: 16px 20px;
+			font-weight: 700;
+			color: var( --text );
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+		}
+
+		.faq summary::-webkit-details-marker { display: none; }
+
+		.faq summary::after {
+			content: '+';
+			color: var( --accent );
+			font-size: 1.3rem;
+			line-height: 1;
+		}
+
+		.faq[open] summary::after { content: '–'; }
+
+		.faq__body {
+			padding: 0 20px 18px;
+			color: var( --text-dim );
+			font-size: 0.9rem;
+		}
+
+		.faq__body h3 {
+			color: var( --text );
+			font-size: 0.92rem;
+			margin: 14px 0 6px;
+		}
+
+		.faq__body dl {
+			display: grid;
+			grid-template-columns: auto 1fr;
+			gap: 4px 14px;
+			margin-top: 6px;
+		}
+
+		.faq__body dt {
+			font-weight: 600;
+			color: var( --text );
+		}
+
+		.faq__body kbd {
+			font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+			background: var( --surface-2 );
+			border: 1px solid var( --border );
+			border-radius: 4px;
+			padding: 1px 6px;
+			font-size: 0.8rem;
+			color: var( --text );
+		}
+
+		/* Footer */
+
+		footer {
+			margin-top: 24px;
+			text-align: center;
+			color: var( --text-dim );
+			font-size: 0.8rem;
+		}
+
+		footer a { color: var( --accent ); text-decoration: none; }
+		footer a:hover { text-decoration: underline; }
+
+		/* Toast */
+
+		.toast {
+			position: fixed;
+			bottom: 24px;
+			left: 50%;
+			transform: translateX( -50% ) translateY( 20px );
+			background: var( --surface-2 );
+			border: 1px solid var( --accent );
+			color: var( --text );
+			padding: 10px 18px;
+			border-radius: 8px;
+			font-size: 0.85rem;
+			opacity: 0;
+			pointer-events: none;
+			transition: all 0.2s;
+			z-index: 50;
+		}
+
+		.toast.is-visible {
+			opacity: 1;
+			transform: translateX( -50% ) translateY( 0 );
+		}
+
+		@media ( max-width: 720px ) {
+
+			.toolbar { gap: 10px; }
+			.app-head { flex-direction: row; }
+			h1 { font-size: 1.6rem; }
+		}
+	</style>
+</head>
+<body>
+
+	<div class="wrap">
+
+		<div class="app-head">
+
+			<div>
+				<h1>Rakugaki</h1>
+				<p class="tagline" data-i18n="tagline">Bilder laden, zuschneiden &amp; annotieren – alles im Browser.</p>
+			</div>
+
+			<div class="lang" role="group" aria-label="Language / Sprache">
+				<button type="button" data-lang="de" aria-label="Deutsch">DE</button>
+				<button type="button" data-lang="en" aria-label="English">EN</button>
+			</div>
+
+		</div><!-- end /.app-head -->
+
+		<div class="toolbar" id="toolbar">
+
+			<div class="tool-group" id="toolGroup" role="toolbar" aria-label="Tools">
+
+				<button type="button" class="tool-btn is-active" data-tool="select" data-i18n-attr="title,aria-label" data-i18n="t_select" title="Auswählen / Verschieben">
+					<svg viewBox="0 0 24 24"><path d="M4 2l7 18 2.5-7.5L21 10z"/></svg>
+				</button>
+
+				<button type="button" class="tool-btn" data-tool="arrow" data-i18n-attr="title,aria-label" data-i18n="t_arrow" title="Pfeil">
+					<svg viewBox="0 0 24 24"><path d="M4 20L20 4M20 4h-8M20 4v8"/></svg>
+				</button>
+
+				<button type="button" class="tool-btn" data-tool="line" data-i18n-attr="title,aria-label" data-i18n="t_line" title="Linie">
+					<svg viewBox="0 0 24 24"><path d="M4 20L20 4"/></svg>
+				</button>
+
+				<button type="button" class="tool-btn" data-tool="rect" data-i18n-attr="title,aria-label" data-i18n="t_rect" title="Rechteck">
+					<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/></svg>
+				</button>
+
+				<button type="button" class="tool-btn" data-tool="ellipse" data-i18n-attr="title,aria-label" data-i18n="t_ellipse" title="Ellipse">
+					<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg>
+				</button>
+
+				<button type="button" class="tool-btn" data-tool="draw" data-i18n-attr="title,aria-label" data-i18n="t_draw" title="Freihand">
+					<svg viewBox="0 0 24 24"><path d="M3 17c3 0 3-10 6-10s3 7 6 7 3-4 6-4"/></svg>
+				</button>
+
+				<button type="button" class="tool-btn" data-tool="text" data-i18n-attr="title,aria-label" data-i18n="t_text" title="Text">
+					<svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M9 19h6"/></svg>
+				</button>
+
+				<button type="button" class="tool-btn" data-tool="highlight" data-i18n-attr="title,aria-label" data-i18n="t_highlight" title="Highlighter">
+					<svg viewBox="0 0 24 24"><path d="M4 20h16M6 16l8-8 4 4-8 8H6z"/></svg>
+				</button>
+
+				<button type="button" class="tool-btn" data-tool="blur" data-i18n-attr="title,aria-label" data-i18n="t_blur" title="Blur / Verpixeln">
+					<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M8 8h.01M12 8h.01M16 8h.01M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></svg>
+				</button>
+
+			</div><!-- end /#toolGroup -->
+
+			<div class="tool-sep" aria-hidden="true"></div>
+
+			<div class="prop">
+				<label for="strokeColor" data-i18n="p_color">Farbe</label>
+				<input type="color" id="strokeColor" value="#e06c6c" aria-label="Stroke color">
+			</div>
+
+			<label class="check prop">
+				<input type="checkbox" id="fillOn">
+				<span data-i18n="p_fill">Füllung</span>
+				<input type="color" id="fillColor" value="#ffcf5a" aria-label="Fill color">
+			</label>
+
+			<div class="prop">
+				<label for="strokeWidth" data-i18n="p_width">Stärke</label>
+				<input type="range" id="strokeWidth" min="1" max="40" value="4" aria-label="Stroke width">
+				<span class="val" id="strokeWidthVal">4</span>
+			</div>
+
+			<div class="prop" id="fontProp" style="display:none;">
+				<label for="fontSize" data-i18n="p_fontsize">Schrift</label>
+				<input type="number" id="fontSize" min="8" max="200" value="28" aria-label="Font size">
+			</div>
+
+			<div class="tool-sep" aria-hidden="true"></div>
+
+			<div class="tool-group">
+
+				<button type="button" class="tool-btn" id="undoBtn" data-i18n-attr="title,aria-label" data-i18n="a_undo" title="Rückgängig" disabled>
+					<svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-1"/></svg>
+				</button>
+
+				<button type="button" class="tool-btn" id="redoBtn" data-i18n-attr="title,aria-label" data-i18n="a_redo" title="Wiederherstellen" disabled>
+					<svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h1"/></svg>
+				</button>
+
+				<button type="button" class="tool-btn danger" id="deleteBtn" data-i18n-attr="title,aria-label" data-i18n="a_delete" title="Löschen" disabled>
+					<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+				</button>
+
+			</div>
+
+			<div class="spacer"></div>
+
+			<div class="tool-group">
+
+				<button type="button" class="secondary" id="cropBtn" disabled data-i18n="a_crop">Zuschneiden</button>
+				<button type="button" class="secondary" id="saveProjBtn" disabled data-i18n="a_save">Projekt</button>
+				<button type="button" class="secondary" id="loadProjBtn" data-i18n="a_load">Laden</button>
+				<button type="button" class="secondary" id="resetBtn" disabled data-i18n="a_new">Neu</button>
+
+			</div>
+
+		</div><!-- end /.toolbar -->
+
+		<div class="crop-bar" id="cropBar">
+
+			<span class="crop-bar__label" data-i18n="crop_title">Zuschneiden:</span>
+
+			<div class="chips" id="cropRatios">
+				<button type="button" class="chip is-active" data-ratio="free" data-i18n="crop_free">Frei</button>
+				<button type="button" class="chip" data-ratio="orig" data-i18n="crop_orig">Original</button>
+				<button type="button" class="chip" data-ratio="1:1">1:1</button>
+				<button type="button" class="chip" data-ratio="4:3">4:3</button>
+				<button type="button" class="chip" data-ratio="3:2">3:2</button>
+				<button type="button" class="chip" data-ratio="16:9">16:9</button>
+			</div>
+
+			<div class="prop">
+				<label for="cropW" data-i18n="crop_w">Breite</label>
+				<input type="number" id="cropW" min="1" aria-label="Crop width px">
+				<span class="val">px</span>
+				<label for="cropH" data-i18n="crop_h">Höhe</label>
+				<input type="number" id="cropH" min="1" aria-label="Crop height px">
+				<span class="val">px</span>
+			</div>
+
+			<div class="spacer"></div>
+
+			<button type="button" id="cropApply" data-i18n="crop_apply">Anwenden</button>
+			<button type="button" class="secondary" id="cropCancel" data-i18n="crop_cancel">Abbrechen</button>
+
+		</div><!-- end /#cropBar -->
+
+		<div class="stage-wrap is-empty" id="stageWrap">
+
+			<div id="stage"></div>
+
+			<div class="drop-zone" id="dropZone" role="button" tabindex="0" data-i18n-attr="aria-label" data-i18n="drop_aria" aria-label="Bild hierher ziehen oder klicken zum Auswählen">
+
+				<svg class="drop-zone__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<rect x="3" y="3" width="18" height="18" rx="2"/>
+					<circle cx="8.5" cy="8.5" r="1.5"/>
+					<path d="M21 15l-5-5L5 21"/>
+				</svg>
+
+				<div class="drop-zone__title" data-i18n="drop_title">Bild hierher ziehen</div>
+				<div class="drop-zone__hint" data-i18n="drop_hint">oder klicken zum Auswählen · oder <kbd>Strg/Cmd</kbd> + <kbd>V</kbd> einfügen</div>
+
+			</div><!-- end /#dropZone -->
+
+		</div><!-- end /#stageWrap -->
+
+		<div class="tool-group" style="margin-top:14px; gap:10px; align-items:center; flex-wrap:wrap;">
+
+			<div class="chips" id="exportFormats" role="group" aria-label="Export format">
+				<button type="button" class="chip" data-fmt="png">PNG</button>
+				<button type="button" class="chip" data-fmt="jpeg">JPG</button>
+				<button type="button" class="chip is-active" data-fmt="webp">WebP</button>
+			</div>
+
+			<div class="prop" id="qualityProp">
+				<label for="quality" data-i18n="e_quality">Qualität</label>
+				<input type="range" id="quality" min="10" max="100" value="70" aria-label="Quality">
+				<span class="val" id="qualityVal">70</span>
+			</div>
+
+			<button type="button" id="downloadBtn" disabled data-i18n="e_download">Herunterladen</button>
+			<button type="button" class="secondary" id="copyBtn" disabled data-i18n="e_copy">Kopieren</button>
+
+		</div>
+
+		<details class="faq">
+
+			<summary data-i18n="faq_summary">Was ist Rakugaki & wie funktioniert es?</summary>
+
+			<div class="faq__body">
+
+				<p data-i18n="faq_intro">Rakugaki lädt ein Bild per Drag &amp; Drop, Klick oder Einfügen aus der Zwischenablage. Du schneidest es zu und annotierst es mit Pfeilen, Formen, Freihand-Strichen, Text, Highlighter und Blur. Alles passiert lokal im Browser – kein Upload, kein Server.</p>
+
+				<h3 data-i18n="faq_tools_title">Werkzeuge</h3>
+				<dl>
+					<dt data-i18n="t_select">Auswählen</dt><dd data-i18n="faq_t_select">Element anklicken, verschieben, skalieren, drehen.</dd>
+					<dt data-i18n="t_arrow">Pfeil</dt><dd data-i18n="faq_t_arrow">Ziehen für einen Pfeil – ideal zum Zeigen.</dd>
+					<dt data-i18n="t_rect">Formen</dt><dd data-i18n="faq_t_shapes">Rechteck, Ellipse, Linie – mit Rahmen und optionaler Füllung.</dd>
+					<dt data-i18n="t_draw">Freihand</dt><dd data-i18n="faq_t_draw">Frei mit der Maus zeichnen.</dd>
+					<dt data-i18n="t_text">Text</dt><dd data-i18n="faq_t_text">Klick setzt Text, Doppelklick bearbeitet ihn.</dd>
+					<dt data-i18n="t_blur">Blur</dt><dd data-i18n="faq_t_blur">Bereich ziehen, um sensible Stellen zu verpixeln.</dd>
+				</dl>
+
+				<h3 data-i18n="faq_keys_title">Tastatur</h3>
+				<dl>
+					<dt><kbd>Strg/Cmd</kbd> + <kbd>V</kbd></dt><dd data-i18n="faq_k_paste">Bild aus Zwischenablage einfügen</dd>
+					<dt><kbd>Strg/Cmd</kbd> + <kbd>Z</kbd></dt><dd data-i18n="faq_k_undo">Rückgängig</dd>
+					<dt><kbd>Delete</kbd> / <kbd>Backspace</kbd></dt><dd data-i18n="faq_k_del">Ausgewähltes Element löschen</dd>
+					<dt><kbd>Esc</kbd></dt><dd data-i18n="faq_k_esc">Auswahl aufheben / Crop abbrechen</dd>
+				</dl>
+
+			</div>
+
+		</details>
+
+		<footer>
+			<span data-i18n="footer_privacy">100% client-side – deine Bilder verlassen den Browser nie.</span>
+			· GPLv2 © Markus Bäck · <a href="https://www.lake-studio.de" target="_blank" rel="noopener noreferrer">lake-studio.de</a>
+		</footer>
+
+	</div><!-- end /.wrap -->
+
+	<input type="file" id="fileInput" accept="image/*" class="sr-only" aria-hidden="true">
+	<input type="file" id="projInput" accept=".json,application/json" class="sr-only" aria-hidden="true">
+	<textarea class="text-edit" id="textEdit" spellcheck="false"></textarea>
+	<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/konva/9.3.20/konva.min.js"></script>
+	<script>
+	(function() {
+		'use strict';
+
+		// --- i18n ---------------------------------------------------------
+
+		const i18n = {
+			de: {
+				tagline: 'Bilder laden, zuschneiden & annotieren – alles im Browser.',
+				t_select: 'Auswählen / Verschieben',
+				t_arrow: 'Pfeil',
+				t_line: 'Linie',
+				t_rect: 'Rechteck',
+				t_ellipse: 'Ellipse',
+				t_draw: 'Freihand',
+				t_text: 'Text',
+				t_highlight: 'Highlighter',
+				t_blur: 'Blur / Verpixeln',
+				p_color: 'Farbe',
+				p_fill: 'Füllung',
+				p_width: 'Stärke',
+				p_fontsize: 'Schrift',
+				a_undo: 'Rückgängig',
+				a_redo: 'Wiederherstellen',
+				a_delete: 'Löschen',
+				a_crop: 'Zuschneiden',
+				a_save: 'Projekt',
+				a_load: 'Laden',
+				a_new: 'Neu',
+				crop_title: 'Zuschneiden:',
+				crop_free: 'Frei',
+				crop_orig: 'Original',
+				crop_w: 'Breite',
+				crop_h: 'Höhe',
+				crop_apply: 'Anwenden',
+				crop_cancel: 'Abbrechen',
+				drop_title: 'Bild hierher ziehen',
+				drop_hint: 'oder klicken zum Auswählen · oder {k1} + {k2} einfügen',
+				drop_aria: 'Bild hierher ziehen oder klicken zum Auswählen',
+				e_quality: 'Qualität',
+				e_download: 'Herunterladen',
+				e_copy: 'Kopieren',
+				faq_summary: 'Was ist Rakugaki & wie funktioniert es?',
+				faq_intro: 'Rakugaki lädt ein Bild per Drag & Drop, Klick oder Einfügen aus der Zwischenablage. Du schneidest es zu und annotierst es mit Pfeilen, Formen, Freihand-Strichen, Text, Highlighter und Blur. Alles passiert lokal im Browser – kein Upload, kein Server.',
+				faq_tools_title: 'Werkzeuge',
+				faq_t_select: 'Element anklicken, verschieben, skalieren, drehen.',
+				faq_t_arrow: 'Ziehen für einen Pfeil – ideal zum Zeigen.',
+				faq_t_shapes: 'Rechteck, Ellipse, Linie – mit Rahmen und optionaler Füllung.',
+				faq_t_draw: 'Frei mit der Maus zeichnen.',
+				faq_t_text: 'Klick setzt Text, Doppelklick bearbeitet ihn.',
+				faq_t_blur: 'Bereich ziehen, um sensible Stellen zu verpixeln.',
+				faq_keys_title: 'Tastatur',
+				faq_k_paste: 'Bild aus Zwischenablage einfügen',
+				faq_k_undo: 'Rückgängig',
+				faq_k_del: 'Ausgewähltes Element löschen',
+				faq_k_esc: 'Auswahl aufheben / Crop abbrechen',
+				footer_privacy: '100% client-side – deine Bilder verlassen den Browser nie.',
+				toast_copied: 'In die Zwischenablage kopiert',
+				toast_copyfail: 'Kopieren wird vom Browser nicht unterstützt',
+				toast_loaded: 'Projekt geladen',
+				toast_badfile: 'Datei konnte nicht gelesen werden',
+				hint_text: 'Klicke ins Bild, um Text zu setzen – dann tippen, Enter bestätigt.'
+			},
+			en: {
+				tagline: 'Load, crop & annotate images – all in your browser.',
+				t_select: 'Select / Move',
+				t_arrow: 'Arrow',
+				t_line: 'Line',
+				t_rect: 'Rectangle',
+				t_ellipse: 'Ellipse',
+				t_draw: 'Freehand',
+				t_text: 'Text',
+				t_highlight: 'Highlighter',
+				t_blur: 'Blur / Pixelate',
+				p_color: 'Color',
+				p_fill: 'Fill',
+				p_width: 'Width',
+				p_fontsize: 'Font',
+				a_undo: 'Undo',
+				a_redo: 'Redo',
+				a_delete: 'Delete',
+				a_crop: 'Crop',
+				a_save: 'Project',
+				a_load: 'Load',
+				a_new: 'New',
+				crop_title: 'Crop:',
+				crop_free: 'Free',
+				crop_orig: 'Original',
+				crop_w: 'Width',
+				crop_h: 'Height',
+				crop_apply: 'Apply',
+				crop_cancel: 'Cancel',
+				drop_title: 'Drag image here',
+				drop_hint: 'or click to choose · or paste with {k1} + {k2}',
+				drop_aria: 'Drag an image here or click to choose',
+				e_quality: 'Quality',
+				e_download: 'Download',
+				e_copy: 'Copy',
+				faq_summary: 'What is Rakugaki & how does it work?',
+				faq_intro: 'Rakugaki loads an image via drag & drop, click or paste from the clipboard. You crop it and annotate it with arrows, shapes, freehand strokes, text, a highlighter and blur. Everything happens locally in your browser – no upload, no server.',
+				faq_tools_title: 'Tools',
+				faq_t_select: 'Click an element to move, scale or rotate it.',
+				faq_t_arrow: 'Drag for an arrow – great for pointing.',
+				faq_t_shapes: 'Rectangle, ellipse, line – with stroke and optional fill.',
+				faq_t_draw: 'Draw freely with the mouse.',
+				faq_t_text: 'Click to place text, double-click to edit it.',
+				faq_t_blur: 'Drag over an area to pixelate sensitive spots.',
+				faq_keys_title: 'Keyboard',
+				faq_k_paste: 'Paste image from clipboard',
+				faq_k_undo: 'Undo',
+				faq_k_del: 'Delete selected element',
+				faq_k_esc: 'Clear selection / cancel crop',
+				footer_privacy: '100% client-side – your images never leave the browser.',
+				toast_copied: 'Copied to clipboard',
+				toast_copyfail: 'Copy is not supported by this browser',
+				toast_loaded: 'Project loaded',
+				toast_badfile: 'Could not read the file',
+				hint_text: 'Click on the image to place text – then type, Enter confirms.'
+			}
+		};
+
+		let lang = localStorage.getItem( 'rakugaki-lang' ) || ( navigator.language.startsWith( 'de' ) ? 'de' : 'en' );
+
+		const applyLang = function( l ) {
+
+			lang = l;
+			localStorage.setItem( 'rakugaki-lang', l );
+			document.documentElement.lang = l;
+			const dict = i18n[ l ];
+
+			// Text content
+			document.querySelectorAll( '[data-i18n]' ).forEach( ( el ) => {
+
+				const key = el.dataset.i18n;
+				if ( ! dict[ key ] ) return;
+
+				if ( el.dataset.i18nAttr ) {
+
+					el.dataset.i18nAttr.split( ',' ).forEach( ( attr ) => {
+						el.setAttribute( attr.trim(), dict[ key ] );
+					});
+
+				} else if ( el.dataset.i18n === 'drop_hint' ) {
+
+					el.innerHTML = dict[ key ]
+						.replace( '{k1}', '<kbd>Strg/Cmd</kbd>' )
+						.replace( '{k2}', '<kbd>V</kbd>' );
+
+				} else {
+					el.textContent = dict[ key ];
+				}
+
+			});
+
+			document.querySelectorAll( '.lang button' ).forEach( ( b ) => {
+				b.classList.toggle( 'is-active', b.dataset.lang === l );
+			});
+
+		};
+
+		const t = function( key ) {
+			return i18n[ lang ][ key ] || key;
+		};
+
+		// --- DOM refs -----------------------------------------------------
+
+		const stageWrap = document.querySelector( '#stageWrap' );
+		const dropZone = document.querySelector( '#dropZone' );
+		const fileInput = document.querySelector( '#fileInput' );
+		const projInput = document.querySelector( '#projInput' );
+		const textEdit = document.querySelector( '#textEdit' );
+		const toast = document.querySelector( '#toast' );
+
+		const strokeColor = document.querySelector( '#strokeColor' );
+		const fillOn = document.querySelector( '#fillOn' );
+		const fillColor = document.querySelector( '#fillColor' );
+		const strokeWidth = document.querySelector( '#strokeWidth' );
+		const strokeWidthVal = document.querySelector( '#strokeWidthVal' );
+		const fontProp = document.querySelector( '#fontProp' );
+		const fontSize = document.querySelector( '#fontSize' );
+
+		const undoBtn = document.querySelector( '#undoBtn' );
+		const redoBtn = document.querySelector( '#redoBtn' );
+		const deleteBtn = document.querySelector( '#deleteBtn' );
+		const cropBtn = document.querySelector( '#cropBtn' );
+		const saveProjBtn = document.querySelector( '#saveProjBtn' );
+		const loadProjBtn = document.querySelector( '#loadProjBtn' );
+		const resetBtn = document.querySelector( '#resetBtn' );
+
+		const cropBar = document.querySelector( '#cropBar' );
+		const cropApply = document.querySelector( '#cropApply' );
+		const cropCancel = document.querySelector( '#cropCancel' );
+		const cropW = document.querySelector( '#cropW' );
+		const cropH = document.querySelector( '#cropH' );
+
+		const qualityProp = document.querySelector( '#qualityProp' );
+		const quality = document.querySelector( '#quality' );
+		const qualityVal = document.querySelector( '#qualityVal' );
+		const downloadBtn = document.querySelector( '#downloadBtn' );
+		const copyBtn = document.querySelector( '#copyBtn' );
+
+		// --- State --------------------------------------------------------
+
+		let stage = null;
+		let imageLayer = null;
+		let drawLayer = null;
+		let uiLayer = null;
+		let tr = null;
+		let baseImage = null; // HTMLImageElement of the loaded image
+		let exportScale = 1; // natural px / display px
+		let currentTool = 'select';
+		let exportFmt = 'webp';
+		let imageOffset = { x: 0, y: 0 }; // base image top-left after crops
+
+		const MAX_W = 1040;
+		const MAX_H = 640;
+
+		const style = {
+			stroke: strokeColor.value,
+			fill: fillColor.value,
+			fillOn: false,
+			strokeWidth: parseInt( strokeWidth.value, 10 ),
+			fontSize: parseInt( fontSize.value, 10 )
+		};
+
+		// --- Toast --------------------------------------------------------
+
+		let toastTimer = null;
+
+		const showToast = function( msg ) {
+
+			toast.textContent = msg;
+			toast.classList.add( 'is-visible' );
+
+			clearTimeout( toastTimer );
+			toastTimer = setTimeout( () => {
+				toast.classList.remove( 'is-visible' );
+			}, 2200 );
+
+		};
+
+		// --- Image loading ------------------------------------------------
+
+		const fitSize = function( w, h ) {
+
+			let scale = Math.min( MAX_W / w, MAX_H / h, 1 );
+			return { w: Math.round( w * scale ), h: Math.round( h * scale ) };
+		};
+
+		const buildStage = function( w, h ) {
+
+			if ( stage ) stage.destroy();
+
+			stage = new Konva.Stage({
+				container: 'stage',
+				width: w,
+				height: h
+			});
+
+			imageLayer = new Konva.Layer();
+			drawLayer = new Konva.Layer();
+			uiLayer = new Konva.Layer();
+			stage.add( imageLayer, drawLayer, uiLayer );
+
+			tr = new Konva.Transformer({
+				rotateEnabled: true,
+				borderStroke: '#d4a55a',
+				anchorStroke: '#d4a55a',
+				anchorFill: '#1a1d23',
+				anchorSize: 9,
+				padding: 2
+			});
+			uiLayer.add( tr );
+
+			bindStageEvents();
+		};
+
+		const placeImage = function( img ) {
+
+			baseImage = img;
+			const fit = fitSize( img.naturalWidth, img.naturalHeight );
+			exportScale = img.naturalWidth / fit.w;
+
+			buildStage( fit.w, fit.h );
+
+			const kImg = new Konva.Image({
+				image: img,
+				x: 0,
+				y: 0,
+				width: fit.w,
+				height: fit.h,
+				name: 'baseimg',
+				listening: false
+			});
+			imageLayer.add( kImg );
+			imageLayer.draw();
+
+			stageWrap.classList.remove( 'is-empty' );
+			enableTools( true );
+			resetHistory();
+		};
+
+		const loadFromSrc = function( src ) {
+
+			const img = new Image();
+			img.onload = () => placeImage( img );
+			img.onerror = () => showToast( t( 'toast_badfile' ) );
+			img.src = src;
+		};
+
+		const loadFromFile = function( file ) {
+
+			if ( ! file || ! file.type.startsWith( 'image/' ) ) return;
+
+			const reader = new FileReader();
+			reader.onload = ( e ) => loadFromSrc( e.target.result );
+			reader.readAsDataURL( file );
+		};
+
+		// --- Tools / style ------------------------------------------------
+
+		const enableTools = function( on ) {
+
+			[ cropBtn, saveProjBtn, resetBtn, downloadBtn, copyBtn, deleteBtn ].forEach( ( b ) => {
+				b.disabled = ! on;
+			});
+			if ( on ) deleteBtn.disabled = true; // nothing selected yet
+		};
+
+		const setTool = function( tool ) {
+
+			currentTool = tool;
+
+			document.querySelectorAll( '.tool-btn[data-tool]' ).forEach( ( b ) => {
+				b.classList.toggle( 'is-active', b.dataset.tool === tool );
+			});
+
+			fontProp.style.display = tool === 'text' ? '' : 'none';
+
+			// Only allow dragging existing nodes in select mode
+			if ( drawLayer ) {
+				drawLayer.getChildren().forEach( ( n ) => n.draggable( tool === 'select' ) );
+			}
+
+			if ( tool !== 'select' ) deselect();
+
+			if ( stage ) {
+				let cursor = 'crosshair';
+				if ( tool === 'select' ) cursor = 'default';
+				else if ( tool === 'text' ) cursor = 'text';
+				stage.container().style.cursor = cursor;
+
+				// Nudge: text needs a click on the image to place the box
+				if ( tool === 'text' ) showToast( t( 'hint_text' ) );
+			}
+		};
+
+		const readStyle = function() {
+
+			style.stroke = strokeColor.value;
+			style.fill = fillColor.value;
+			style.fillOn = fillOn.checked;
+			style.strokeWidth = parseInt( strokeWidth.value, 10 );
+			style.fontSize = parseInt( fontSize.value, 10 );
+		};
+
+		const applyStyleToSelected = function() {
+
+			const node = tr && tr.nodes()[ 0 ];
+			if ( ! node ) return;
+
+			const type = node.getClassName();
+
+			if ( type === 'Text' ) {
+
+				node.fill( style.stroke );
+				node.fontSize( style.fontSize );
+
+			} else if ( type === 'Image' ) {
+
+				// blur node – nothing style-wise
+				return;
+
+			} else {
+
+				node.stroke( style.stroke );
+				node.strokeWidth( style.strokeWidth );
+
+				if ( type === 'Line' || type === 'Arrow' ) {
+					// lines keep no fill
+				} else {
+					node.fill( style.fillOn ? style.fill : 'transparent' );
+				}
+
+				if ( node.name() === 'highlight' ) {
+					node.fill( style.stroke );
+				}
+			}
+
+			drawLayer.batchDraw();
+		};
+
+		// --- Selection ----------------------------------------------------
+
+		const select = function( node ) {
+
+			tr.nodes( [ node ] );
+			deleteBtn.disabled = false;
+			syncInputsFrom( node );
+			uiLayer.batchDraw();
+		};
+
+		const syncInputsFrom = function( node ) {
+
+			const type = node.getClassName();
+
+			if ( type === 'Text' ) {
+
+				fontProp.style.display = '';
+				fontSize.value = Math.round( node.fontSize() );
+				strokeColor.value = node.fill();
+
+			} else if ( type === 'Image' ) {
+
+				fontProp.style.display = currentTool === 'text' ? '' : 'none';
+
+			} else {
+
+				fontProp.style.display = currentTool === 'text' ? '' : 'none';
+				if ( node.stroke() ) strokeColor.value = node.stroke();
+				strokeWidth.value = Math.round( node.strokeWidth() || style.strokeWidth );
+				strokeWidthVal.textContent = strokeWidth.value;
+			}
+
+			readStyle();
+		};
+
+		const deselect = function() {
+
+			if ( ! tr ) return;
+			tr.nodes( [] );
+			deleteBtn.disabled = true;
+			fontProp.style.display = currentTool === 'text' ? '' : 'none';
+			uiLayer.batchDraw();
+		};
+
+		const deleteSelected = function() {
+
+			const node = tr && tr.nodes()[ 0 ];
+			if ( ! node ) return;
+
+			node.destroy();
+			deselect();
+			drawLayer.batchDraw();
+			pushHistory();
+		};
+
+		// --- Drawing ------------------------------------------------------
+
+		let drawing = false;
+		let temp = null;
+		let startPos = null;
+
+		const newShapeId = ( () => {
+			let i = 0;
+			return () => 'n' + ( ++i ) + '_' + Date.now();
+		})();
+
+		// Make the whole area of rect/ellipse selectable, even without a fill
+		const applyHitArea = function( node ) {
+
+			const type = node.getClassName();
+
+			if ( type === 'Rect' ) {
+
+				node.hitFunc( function( ctx, shape ) {
+					ctx.beginPath();
+					ctx.rect( 0, 0, shape.width(), shape.height() );
+					ctx.closePath();
+					ctx.fillStrokeShape( shape );
+				});
+
+			} else if ( type === 'Ellipse' ) {
+
+				node.hitFunc( function( ctx, shape ) {
+					ctx.beginPath();
+					ctx.ellipse( 0, 0, shape.radiusX(), shape.radiusY(), 0, 0, Math.PI * 2 );
+					ctx.closePath();
+					ctx.fillStrokeShape( shape );
+				});
+			}
+		};
+
+		const startDraw = function( pos ) {
+
+			readStyle();
+			startPos = pos;
+			drawing = true;
+			const id = newShapeId();
+
+			if ( currentTool === 'rect' ) {
+
+				temp = new Konva.Rect({
+					x: pos.x, y: pos.y, width: 0, height: 0,
+					stroke: style.stroke, strokeWidth: style.strokeWidth,
+					fill: style.fillOn ? style.fill : 'transparent',
+					id: id, name: 'shape'
+				});
+
+			} else if ( currentTool === 'ellipse' ) {
+
+				temp = new Konva.Ellipse({
+					x: pos.x, y: pos.y, radiusX: 0, radiusY: 0,
+					stroke: style.stroke, strokeWidth: style.strokeWidth,
+					fill: style.fillOn ? style.fill : 'transparent',
+					id: id, name: 'shape'
+				});
+
+			} else if ( currentTool === 'line' ) {
+
+				temp = new Konva.Line({
+					points: [ pos.x, pos.y, pos.x, pos.y ],
+					stroke: style.stroke, strokeWidth: style.strokeWidth,
+					lineCap: 'round', lineJoin: 'round',
+					hitStrokeWidth: Math.max( style.strokeWidth, 14 ),
+					id: id, name: 'shape'
+				});
+
+			} else if ( currentTool === 'arrow' ) {
+
+				temp = new Konva.Arrow({
+					points: [ pos.x, pos.y, pos.x, pos.y ],
+					stroke: style.stroke, fill: style.stroke,
+					strokeWidth: style.strokeWidth,
+					pointerLength: Math.max( 8, style.strokeWidth * 2.5 ),
+					pointerWidth: Math.max( 8, style.strokeWidth * 2.5 ),
+					lineCap: 'round', lineJoin: 'round',
+					hitStrokeWidth: Math.max( style.strokeWidth, 14 ),
+					id: id, name: 'shape'
+				});
+
+			} else if ( currentTool === 'draw' ) {
+
+				temp = new Konva.Line({
+					points: [ pos.x, pos.y ],
+					stroke: style.stroke, strokeWidth: style.strokeWidth,
+					lineCap: 'round', lineJoin: 'round', tension: 0.4,
+					hitStrokeWidth: Math.max( style.strokeWidth, 14 ),
+					id: id, name: 'freehand'
+				});
+
+			} else if ( currentTool === 'highlight' ) {
+
+				temp = new Konva.Rect({
+					x: pos.x, y: pos.y, width: 0, height: 0,
+					fill: style.stroke, opacity: 0.4,
+					globalCompositeOperation: 'multiply',
+					id: id, name: 'highlight'
+				});
+
+			} else if ( currentTool === 'blur' ) {
+
+				temp = new Konva.Rect({
+					x: pos.x, y: pos.y, width: 0, height: 0,
+					stroke: '#d4a55a', strokeWidth: 1, dash: [ 4, 4 ],
+					fill: 'rgba(212,165,90,0.1)',
+					id: id, name: 'blurbox'
+				});
+			}
+
+			if ( temp ) {
+				drawLayer.add( temp );
+				applyHitArea( temp );
+			}
+		};
+
+		const moveDraw = function( pos ) {
+
+			if ( ! drawing || ! temp ) return;
+
+			if ( currentTool === 'draw' ) {
+
+				const pts = temp.points().concat( [ pos.x, pos.y ] );
+				temp.points( pts );
+
+			} else if ( currentTool === 'line' || currentTool === 'arrow' ) {
+
+				temp.points( [ startPos.x, startPos.y, pos.x, pos.y ] );
+
+			} else if ( currentTool === 'ellipse' ) {
+
+				const rx = Math.abs( pos.x - startPos.x ) / 2;
+				const ry = Math.abs( pos.y - startPos.y ) / 2;
+				temp.radiusX( rx );
+				temp.radiusY( ry );
+				temp.x( Math.min( pos.x, startPos.x ) + rx );
+				temp.y( Math.min( pos.y, startPos.y ) + ry );
+
+			} else {
+
+				// rect, highlight, blur
+				temp.x( Math.min( pos.x, startPos.x ) );
+				temp.y( Math.min( pos.y, startPos.y ) );
+				temp.width( Math.abs( pos.x - startPos.x ) );
+				temp.height( Math.abs( pos.y - startPos.y ) );
+			}
+
+			drawLayer.batchDraw();
+		};
+
+		const endDraw = function() {
+
+			if ( ! drawing ) return;
+			drawing = false;
+
+			if ( ! temp ) return;
+
+			// Discard zero-size shapes (accidental clicks)
+			const tiny = ( () => {
+
+				if ( currentTool === 'draw' ) return temp.points().length < 4;
+				if ( currentTool === 'line' || currentTool === 'arrow' ) {
+					const p = temp.points();
+					return Math.hypot( p[ 2 ] - p[ 0 ], p[ 3 ] - p[ 1 ] ) < 4;
+				}
+				if ( currentTool === 'ellipse' ) return temp.radiusX() < 3 && temp.radiusY() < 3;
+				return temp.width() < 4 && temp.height() < 4;
+			})();
+
+			if ( tiny ) {
+				temp.destroy();
+				temp = null;
+				drawLayer.batchDraw();
+				return;
+			}
+
+			if ( temp.name() === 'blurbox' ) {
+				finalizeBlur( temp );
+			}
+
+			const done = temp;
+			temp = null;
+			drawLayer.batchDraw();
+			pushHistory();
+		};
+
+		const finalizeBlur = function( box ) {
+
+			const x = box.x();
+			const y = box.y();
+			const w = box.width();
+			const h = box.height();
+			box.destroy();
+
+			// Konva.Image with the base image, cropped to the region in natural px
+			const node = new Konva.Image({
+				image: baseImage,
+				x: x, y: y, width: w, height: h,
+				crop: {
+					x: x * exportScale,
+					y: y * exportScale,
+					width: w * exportScale,
+					height: h * exportScale
+				},
+				name: 'blur'
+			});
+
+			drawLayer.add( node );
+			node.cache();
+			node.filters( [ Konva.Filters.Pixelate ] );
+			node.pixelSize( Math.max( 6, Math.round( Math.min( w, h ) / 8 ) ) );
+			node.draggable( currentTool === 'select' );
+			drawLayer.batchDraw();
+		};
+
+		// --- Text ---------------------------------------------------------
+
+		const createText = function( pos ) {
+
+			readStyle();
+
+			const node = new Konva.Text({
+				x: pos.x, y: pos.y,
+				text: '',
+				fontSize: style.fontSize,
+				fontFamily: 'DM Sans, sans-serif',
+				fill: style.stroke,
+				name: 'text'
+			});
+
+			drawLayer.add( node );
+			editText( node, true );
+		};
+
+		const editText = function( node, isNew ) {
+
+			const box = node.getClientRect( { relativeTo: stage } );
+			const stageBox = stage.container().getBoundingClientRect();
+
+			textEdit.value = node.text();
+			textEdit.style.display = 'block';
+			textEdit.style.left = ( stageBox.left + window.scrollX + node.x() ) + 'px';
+			textEdit.style.top = ( stageBox.top + window.scrollY + node.y() ) + 'px';
+			textEdit.style.fontSize = node.fontSize() + 'px';
+			textEdit.style.color = node.fill();
+			textEdit.style.width = Math.max( 120, box.width + 20 ) + 'px';
+			textEdit.style.height = Math.max( node.fontSize() * 1.4, box.height ) + 'px';
+
+			node.hide();
+			drawLayer.batchDraw();
+
+			let committed = false;
+
+			const commit = function() {
+
+				if ( committed ) return;
+				committed = true;
+
+				textEdit.removeEventListener( 'blur', commit );
+				textEdit.removeEventListener( 'keydown', onKey );
+
+				const val = textEdit.value;
+				textEdit.style.display = 'none';
+				node.show();
+
+				if ( ! val.trim() ) {
+					node.destroy();
+				} else {
+					node.text( val );
+					pushHistory();
+				}
+
+				drawLayer.batchDraw();
+			};
+
+			const onKey = function( e ) {
+
+				if ( e.key === 'Enter' && ! e.shiftKey ) {
+					e.preventDefault();
+					commit();
+				} else if ( e.key === 'Escape' ) {
+					e.preventDefault();
+					if ( isNew ) textEdit.value = '';
+					commit();
+				}
+			};
+
+			// Defer focus + listeners by one frame so the click that opened the
+			// editor does not immediately blur and commit it (Chromium focus race)
+			requestAnimationFrame( () => {
+				textEdit.focus();
+				textEdit.addEventListener( 'blur', commit );
+				textEdit.addEventListener( 'keydown', onKey );
+			});
+		};
+
+		// --- Stage events -------------------------------------------------
+
+		const bindStageEvents = function() {
+
+			stage.on( 'mousedown touchstart', ( e ) => {
+
+				if ( cropping ) return;
+
+				if ( currentTool === 'select' ) {
+
+					if ( e.target === stage || e.target.name() === 'baseimg' ) {
+						deselect();
+						return;
+					}
+
+					// clicked a drawable node
+					if ( e.target.getLayer() === drawLayer ) {
+						select( e.target );
+					}
+					return;
+				}
+
+				if ( currentTool === 'text' ) {
+
+					// Prevent the browser from moving focus back to the canvas,
+					// which would instantly blur (and discard) the text editor
+					if ( e.evt && e.evt.preventDefault ) e.evt.preventDefault();
+					createText( stage.getRelativePointerPosition() );
+					return;
+				}
+
+				// drawing tools – ignore which node is under the cursor
+				startDraw( stage.getRelativePointerPosition() );
+			});
+
+			stage.on( 'mousemove touchmove', () => {
+				if ( drawing ) moveDraw( stage.getRelativePointerPosition() );
+			});
+
+			stage.on( 'mouseup touchend', () => {
+				if ( drawing ) endDraw();
+			});
+
+			// Double-click existing text to edit
+			stage.on( 'dblclick dbltap', ( e ) => {
+				if ( e.target.getClassName && e.target.getClassName() === 'Text' ) {
+					editText( e.target, false );
+				}
+			});
+
+			// Record a history step after a transform or a node drag
+			tr.on( 'transformend', () => {
+				if ( ! cropping ) pushHistory();
+			});
+
+			stage.on( 'dragend', () => {
+				if ( ! cropping ) pushHistory();
+			});
+		};
+
+		// --- Crop ---------------------------------------------------------
+
+		let cropping = false;
+		let cropRect = null;
+		let cropShade = null;
+		let cropRatio = 'free';
+
+		const enterCrop = function() {
+
+			if ( ! stage || cropping ) return;
+			cropping = true;
+			deselect();
+			cropBar.classList.add( 'is-visible' );
+			stage.container().style.cursor = 'default';
+
+			// Always start a crop session in free mode
+			cropRatio = 'free';
+			tr.keepRatio( false );
+			document.querySelectorAll( '#cropRatios .chip' ).forEach( ( x ) => {
+				x.classList.toggle( 'is-active', x.dataset.ratio === 'free' );
+			});
+
+			const w = stage.width();
+			const h = stage.height();
+			const cw = Math.round( w * 0.6 );
+			const ch = Math.round( h * 0.6 );
+
+			cropShade = new Konva.Rect({
+				x: 0, y: 0, width: w, height: h,
+				fill: 'rgba(0,0,0,0.5)', listening: false
+			});
+
+			cropRect = new Konva.Rect({
+				x: ( w - cw ) / 2, y: ( h - ch ) / 2,
+				width: cw, height: ch,
+				stroke: '#d4a55a', strokeWidth: 2, dash: [ 6, 4 ],
+				draggable: true
+			});
+
+			uiLayer.add( cropShade, cropRect );
+			tr.nodes( [ cropRect ] );
+			tr.moveToTop();
+
+			// Keep the px fields in sync while resizing the crop box
+			cropRect.on( 'transform', updateCropInputs );
+			updateCropInputs();
+
+			uiLayer.batchDraw();
+		};
+
+		// Aspect ratio of the active preset, or null for free
+		const cropRatioValue = function() {
+
+			if ( cropRatio === 'free' ) return null;
+			if ( cropRatio === 'orig' ) return baseImage.naturalWidth / baseImage.naturalHeight;
+
+			const parts = cropRatio.split( ':' );
+			return parseFloat( parts[ 0 ] ) / parseFloat( parts[ 1 ] );
+		};
+
+		// Show the current crop box size in output pixels (natural resolution)
+		const updateCropInputs = function() {
+
+			if ( ! cropRect ) return;
+
+			const w = cropRect.width() * cropRect.scaleX();
+			const h = cropRect.height() * cropRect.scaleY();
+
+			cropW.value = Math.round( w * exportScale );
+			cropH.value = Math.round( h * exportScale );
+		};
+
+		// Resize the crop box from a px field (value is output/natural px)
+		const applyCropSize = function( changed ) {
+
+			if ( ! cropRect ) return;
+
+			const r = cropRatioValue();
+			let w = Math.max( 1, parseFloat( cropW.value ) || 1 ) / exportScale;
+			let h = Math.max( 1, parseFloat( cropH.value ) || 1 ) / exportScale;
+
+			if ( r ) {
+				if ( changed === 'w' ) h = w / r;
+				else w = h * r;
+			}
+
+			w = Math.min( w, stage.width() );
+			h = Math.min( h, stage.height() );
+
+			cropRect.scale( { x: 1, y: 1 } );
+			cropRect.width( w );
+			cropRect.height( h );
+
+			// Keep the box inside the image
+			if ( cropRect.x() + w > stage.width() ) cropRect.x( Math.max( 0, stage.width() - w ) );
+			if ( cropRect.y() + h > stage.height() ) cropRect.y( Math.max( 0, stage.height() - h ) );
+
+			uiLayer.batchDraw();
+			updateCropInputs();
+		};
+
+		const applyCropRatio = function( ratio ) {
+
+			cropRatio = ratio;
+			if ( ! cropRect ) return;
+
+			const r = cropRatioValue();
+
+			if ( ! r ) {
+				tr.keepRatio( false );
+				return;
+			}
+
+			tr.keepRatio( true );
+
+			// Reset crop rect to the ratio, centered
+			const w = stage.width();
+			const h = stage.height();
+			let cw = w * 0.6;
+			let ch = cw / r;
+			if ( ch > h * 0.9 ) { ch = h * 0.9; cw = ch * r; }
+
+			cropRect.width( cw );
+			cropRect.height( ch );
+			cropRect.scale( { x: 1, y: 1 } );
+			cropRect.x( ( w - cw ) / 2 );
+			cropRect.y( ( h - ch ) / 2 );
+			uiLayer.batchDraw();
+			updateCropInputs();
+		};
+
+		const doCrop = function() {
+
+			const x = cropRect.x();
+			const y = cropRect.y();
+			const cw = cropRect.width() * cropRect.scaleX();
+			const ch = cropRect.height() * cropRect.scaleY();
+
+			exitCrop();
+
+			// Shift every node so the crop origin becomes 0,0
+			imageLayer.getChildren().forEach( ( n ) => {
+				n.x( n.x() - x );
+				n.y( n.y() - y );
+			});
+			drawLayer.getChildren().forEach( ( n ) => {
+				n.x( n.x() - x );
+				n.y( n.y() - y );
+			});
+
+			stage.width( cw );
+			stage.height( ch );
+
+			imageLayer.batchDraw();
+			drawLayer.batchDraw();
+			pushHistory();
+		};
+
+		const exitCrop = function() {
+
+			cropping = false;
+			cropBar.classList.remove( 'is-visible' );
+			tr.nodes( [] );
+			tr.keepRatio( false );
+			if ( cropShade ) { cropShade.destroy(); cropShade = null; }
+			if ( cropRect ) { cropRect.destroy(); cropRect = null; }
+			uiLayer.batchDraw();
+			setTool( currentTool );
+		};
+
+		// --- History (undo / redo) ----------------------------------------
+
+		let history = [];
+		let historyIndex = -1;
+
+		const snapshot = function() {
+			return JSON.stringify( {
+				w: stage.width(),
+				h: stage.height(),
+				off: { x: imageOffset.x, y: imageOffset.y },
+				draw: drawLayer.toJSON()
+			} );
+		};
+
+		const resetHistory = function() {
+			history = [ snapshot() ];
+			historyIndex = 0;
+			updateHistoryButtons();
+		};
+
+		const pushHistory = function() {
+
+			if ( ! stage ) return;
+			history = history.slice( 0, historyIndex + 1 );
+			history.push( snapshot() );
+			historyIndex = history.length - 1;
+			updateHistoryButtons();
+		};
+
+		const restore = function( snap ) {
+
+			const data = JSON.parse( snap );
+			stage.width( data.w );
+			stage.height( data.h );
+
+			// Reset image position (crop may have shifted it)
+			const kImg = imageLayer.findOne( '.baseimg' );
+			if ( kImg ) {
+				kImg.x( 0 );
+				kImg.y( 0 );
+			}
+
+			deselect();
+			drawLayer.destroy();
+			drawLayer = Konva.Node.create( data.draw );
+			stage.add( drawLayer );
+			drawLayer.moveToTop();
+			uiLayer.moveToTop();
+			rehydrate();
+
+			// Restore the base image offset stored with this step
+			imageOffset = data.off || { x: 0, y: 0 };
+			reanchorImage();
+
+			imageLayer.batchDraw();
+			drawLayer.batchDraw();
+			uiLayer.batchDraw();
+		};
+
+		const reanchorImage = function() {
+			const kImg = imageLayer.findOne( '.baseimg' );
+			if ( kImg ) {
+				kImg.x( imageOffset.x );
+				kImg.y( imageOffset.y );
+			}
+		};
+
+		const rehydrate = function() {
+
+			// Re-wire the Pixelate filter on blur nodes and draggability
+			drawLayer.find( '.blur' ).forEach( ( n ) => {
+				n.image( baseImage );
+				n.cache();
+				n.filters( [ Konva.Filters.Pixelate ] );
+			});
+			drawLayer.getChildren().forEach( ( n ) => {
+				applyHitArea( n );
+				n.draggable( currentTool === 'select' );
+			});
+		};
+
+		const updateHistoryButtons = function() {
+			undoBtn.disabled = historyIndex <= 0;
+			redoBtn.disabled = historyIndex >= history.length - 1;
+		};
+
+		const undo = function() {
+			if ( historyIndex <= 0 ) return;
+			historyIndex--;
+			restore( history[ historyIndex ] );
+			updateHistoryButtons();
+		};
+
+		const redo = function() {
+			if ( historyIndex >= history.length - 1 ) return;
+			historyIndex++;
+			restore( history[ historyIndex ] );
+			updateHistoryButtons();
+		};
+
+		// --- Export -------------------------------------------------------
+
+		const exportBlob = function( cb ) {
+
+			deselect();
+			const mime = 'image/' + exportFmt;
+			const q = exportFmt === 'png' ? undefined : parseInt( quality.value, 10 ) / 100;
+
+			stage.toBlob({
+				mimeType: mime,
+				quality: q,
+				pixelRatio: exportScale
+			}).then( cb ).catch( () => showToast( t( 'toast_badfile' ) ) );
+		};
+
+		const download = function() {
+
+			exportBlob( ( blob ) => {
+
+				const ext = exportFmt === 'jpeg' ? 'jpg' : exportFmt;
+				const url = URL.createObjectURL( blob );
+				const a = document.createElement( 'a' );
+				a.href = url;
+				a.download = 'rakugaki-' + Date.now() + '.' + ext;
+				a.click();
+				URL.revokeObjectURL( url );
+			});
+		};
+
+		const copyToClipboard = function() {
+
+			if ( ! navigator.clipboard || ! window.ClipboardItem ) {
+				showToast( t( 'toast_copyfail' ) );
+				return;
+			}
+
+			// Clipboard images work most reliably as PNG
+			deselect();
+			stage.toBlob({ mimeType: 'image/png', pixelRatio: exportScale }).then( ( blob ) => {
+
+				navigator.clipboard.write( [ new ClipboardItem( { 'image/png': blob } ) ] )
+					.then( () => showToast( t( 'toast_copied' ) ) )
+					.catch( () => showToast( t( 'toast_copyfail' ) ) );
+			});
+		};
+
+		// --- Project save / load ------------------------------------------
+
+		const saveProject = function() {
+
+			deselect();
+
+			const canvas = document.createElement( 'canvas' );
+			canvas.width = baseImage.naturalWidth;
+			canvas.height = baseImage.naturalHeight;
+			canvas.getContext( '2d' ).drawImage( baseImage, 0, 0 );
+			const imgData = canvas.toDataURL( 'image/png' );
+
+			const project = {
+				v: 1,
+				image: imgData,
+				exportScale: exportScale,
+				w: stage.width(),
+				h: stage.height(),
+				imageOffset: imageOffset,
+				draw: drawLayer.toJSON()
+			};
+
+			const blob = new Blob( [ JSON.stringify( project ) ], { type: 'application/json' } );
+			const url = URL.createObjectURL( blob );
+			const a = document.createElement( 'a' );
+			a.href = url;
+			a.download = 'rakugaki-' + Date.now() + '.rakugaki.json';
+			a.click();
+			URL.revokeObjectURL( url );
+		};
+
+		const loadProject = function( file ) {
+
+			const reader = new FileReader();
+
+			reader.onload = ( e ) => {
+
+				let data;
+				try {
+					data = JSON.parse( e.target.result );
+				} catch ( err ) {
+					showToast( t( 'toast_badfile' ) );
+					return;
+				}
+
+				const img = new Image();
+
+				img.onload = () => {
+
+					baseImage = img;
+					exportScale = data.exportScale || ( img.naturalWidth / data.w );
+					imageOffset = data.imageOffset || { x: 0, y: 0 };
+
+					buildStage( data.w, data.h );
+
+					const kImg = new Konva.Image({
+						image: img,
+						x: imageOffset.x, y: imageOffset.y,
+						width: Math.round( img.naturalWidth / exportScale ),
+						height: Math.round( img.naturalHeight / exportScale ),
+						name: 'baseimg', listening: false
+					});
+					imageLayer.add( kImg );
+
+					drawLayer.destroy();
+					drawLayer = Konva.Node.create( data.draw );
+					stage.add( drawLayer );
+					uiLayer.moveToTop();
+					rehydrate();
+
+					imageLayer.batchDraw();
+					drawLayer.batchDraw();
+
+					stageWrap.classList.remove( 'is-empty' );
+					enableTools( true );
+					resetHistory();
+					showToast( t( 'toast_loaded' ) );
+				};
+
+				img.onerror = () => showToast( t( 'toast_badfile' ) );
+				img.src = data.image;
+			};
+
+			reader.readAsText( file );
+		};
+
+		// --- Reset --------------------------------------------------------
+
+		const resetApp = function() {
+
+			if ( stage ) stage.destroy();
+			stage = null;
+			baseImage = null;
+			imageOffset = { x: 0, y: 0 };
+			history = [];
+			historyIndex = -1;
+			stageWrap.classList.add( 'is-empty' );
+			enableTools( false );
+			setTool( 'select' );
+		};
+
+		// --- Wiring -------------------------------------------------------
+
+		// Drop zone
+		dropZone.addEventListener( 'click', () => fileInput.click() );
+		dropZone.addEventListener( 'keydown', ( e ) => {
+			if ( e.key === 'Enter' || e.key === ' ' ) {
+				e.preventDefault();
+				fileInput.click();
+			}
+		});
+
+		fileInput.addEventListener( 'change', ( e ) => {
+			if ( e.target.files[ 0 ] ) loadFromFile( e.target.files[ 0 ] );
+			fileInput.value = '';
+		});
+
+		[ 'dragenter', 'dragover' ].forEach( ( ev ) => {
+			dropZone.addEventListener( ev, ( e ) => {
+				e.preventDefault();
+				dropZone.classList.add( 'drag-over' );
+			});
+		});
+
+		[ 'dragleave', 'drop' ].forEach( ( ev ) => {
+			dropZone.addEventListener( ev, ( e ) => {
+				e.preventDefault();
+				dropZone.classList.remove( 'drag-over' );
+			});
+		});
+
+		dropZone.addEventListener( 'drop', ( e ) => {
+			const file = e.dataTransfer.files[ 0 ];
+			if ( file ) loadFromFile( file );
+		});
+
+		// Allow drop anywhere on the stage wrap too
+		stageWrap.addEventListener( 'dragover', ( e ) => e.preventDefault() );
+		stageWrap.addEventListener( 'drop', ( e ) => {
+			e.preventDefault();
+			const file = e.dataTransfer.files[ 0 ];
+			if ( file ) loadFromFile( file );
+		});
+
+		// Paste from clipboard
+		window.addEventListener( 'paste', ( e ) => {
+
+			const items = e.clipboardData && e.clipboardData.items;
+			if ( ! items ) return;
+
+			for ( const item of items ) {
+				if ( item.type.startsWith( 'image/' ) ) {
+					loadFromFile( item.getAsFile() );
+					e.preventDefault();
+					break;
+				}
+			}
+		});
+
+		// Tool buttons
+		document.querySelectorAll( '.tool-btn[data-tool]' ).forEach( ( b ) => {
+			b.addEventListener( 'click', () => setTool( b.dataset.tool ) );
+		});
+
+		// Style inputs
+		strokeWidth.addEventListener( 'input', () => {
+			strokeWidthVal.textContent = strokeWidth.value;
+			readStyle();
+			applyStyleToSelected();
+		});
+
+		[ strokeColor, fillColor, fontSize ].forEach( ( el ) => {
+			el.addEventListener( 'input', () => {
+				readStyle();
+				applyStyleToSelected();
+			});
+		});
+
+		fillOn.addEventListener( 'change', () => {
+			readStyle();
+			applyStyleToSelected();
+		});
+
+		// Actions
+		undoBtn.addEventListener( 'click', undo );
+		redoBtn.addEventListener( 'click', redo );
+		deleteBtn.addEventListener( 'click', deleteSelected );
+		cropBtn.addEventListener( 'click', enterCrop );
+		resetBtn.addEventListener( 'click', resetApp );
+
+		saveProjBtn.addEventListener( 'click', saveProject );
+		loadProjBtn.addEventListener( 'click', () => projInput.click() );
+		projInput.addEventListener( 'change', ( e ) => {
+			if ( e.target.files[ 0 ] ) loadProject( e.target.files[ 0 ] );
+			projInput.value = '';
+		});
+
+		// Crop bar
+		document.querySelectorAll( '#cropRatios .chip' ).forEach( ( c ) => {
+			c.addEventListener( 'click', () => {
+				document.querySelectorAll( '#cropRatios .chip' ).forEach( ( x ) => x.classList.remove( 'is-active' ) );
+				c.classList.add( 'is-active' );
+				applyCropRatio( c.dataset.ratio );
+			});
+		});
+
+		cropW.addEventListener( 'input', () => applyCropSize( 'w' ) );
+		cropH.addEventListener( 'input', () => applyCropSize( 'h' ) );
+
+		cropApply.addEventListener( 'click', () => {
+
+			// Track cumulative image offset for history / project
+			imageOffset.x -= cropRect.x();
+			imageOffset.y -= cropRect.y();
+			doCrop();
+		});
+		cropCancel.addEventListener( 'click', exitCrop );
+
+		// Export
+		document.querySelectorAll( '#exportFormats .chip' ).forEach( ( c ) => {
+			c.addEventListener( 'click', () => {
+				document.querySelectorAll( '#exportFormats .chip' ).forEach( ( x ) => x.classList.remove( 'is-active' ) );
+				c.classList.add( 'is-active' );
+				exportFmt = c.dataset.fmt;
+				qualityProp.style.display = exportFmt === 'png' ? 'none' : '';
+			});
+		});
+
+		quality.addEventListener( 'input', () => {
+			qualityVal.textContent = quality.value;
+		});
+
+		downloadBtn.addEventListener( 'click', download );
+		copyBtn.addEventListener( 'click', copyToClipboard );
+
+		// Language
+		document.querySelectorAll( '.lang button' ).forEach( ( b ) => {
+			b.addEventListener( 'click', () => applyLang( b.dataset.lang ) );
+		});
+
+		// Global keyboard shortcuts
+		window.addEventListener( 'keydown', ( e ) => {
+
+			if ( textEdit.style.display === 'block' ) return;
+
+			const mod = e.metaKey || e.ctrlKey;
+
+			if ( mod && e.key.toLowerCase() === 'z' ) {
+				e.preventDefault();
+				if ( e.shiftKey ) redo();
+				else undo();
+				return;
+			}
+
+			if ( ( e.key === 'Delete' || e.key === 'Backspace' ) && tr && tr.nodes().length ) {
+				e.preventDefault();
+				deleteSelected();
+				return;
+			}
+
+			if ( e.key === 'Escape' ) {
+				if ( cropping ) exitCrop();
+				else deselect();
+			}
+		});
+
+		// Init
+		applyLang( lang );
+		setTool( 'select' );
+
+	})();
+	</script>
+
+</body>
+</html>
